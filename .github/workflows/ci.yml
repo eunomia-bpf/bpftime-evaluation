@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate repository scripts and metadata
+        run: |
+          python3 - <<'PY'
+          import configparser, pathlib, py_compile
+          cfg = configparser.ConfigParser()
+          cfg.read(".gitmodules")
+          for sec in cfg.sections():
+              path = cfg[sec].get("path", "")
+              assert path and not path.startswith("/"), f"Invalid submodule path in {sec}: {path}"
+          py_files = [p for p in pathlib.Path(".").rglob("*.py") if ".git" not in p.parts and "third_party" not in p.parts]
+          for pyf in py_files:
+              py_compile.compile(str(pyf), doraise=True)
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8", errors="replace")
+          assert "bpftime/tree/main/benchmark" not in readme, "Stale main branch link found in README.md"
+          print(f"Validated {len(cfg.sections())} submodules and {len(py_files)} Python scripts")
+          PY
